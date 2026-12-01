@@ -19,3 +19,6 @@
 ### Known limitations
 
 The original Unity skeletal animations/controllers, complete original logic, and per-skill 1:1 visual effects are not yet implemented. This is an early prototype, not an exact recreation.
+
+## Continuing releases
+For later updates, change the version, document changes and test results here, rebuild and run both suites in `docs/BUILD.md`, produce a versioned ZIP, then publish it as a GitHub Release asset in `Long778899/file`. Verify the public release page and download the uploaded asset to compare its SHA-256 with the local ZIP before announcing it.
