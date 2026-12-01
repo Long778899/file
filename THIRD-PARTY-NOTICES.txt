@@ -1,0 +1,13 @@
+Third-Party Notices
+
+Font
+- Noto Sans CJK Regular: Copyright 2010–2012 Google Corporation.
+- Licensed under SIL Open Font License 1.1. The font is redistributed with this game, not sold standalone.
+- License texts are included in assets/fonts/LICENSE-NotoSansCJK.txt and assets/fonts/GPL-3.txt.
+
+Engine
+- Godot Engine 4.7.2, Copyright the Godot Engine contributors, under the MIT License.
+- Official license: https://godotengine.org/license
+
+Game art and effects
+- Included Deskrawl art and selected effects originate from the user-provided game resource package. The user stated the package author authorized derivative development. This notice records that statement; it is not independent verification of rights or authorization to redistribute the package. Do not assume redistribution permission beyond the stated scope.
