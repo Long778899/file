@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — combat and progression fixes
+
+- Fixed deterministic equipment slot ordering: weapon, armor, helm, ring; equipping now removes only the selected item and keeps the slot mapping stable.
+- Added a travel phase before each encounter with visible progress, hero approach motion, enemy reveal and battle transition.
+- Added active-skill equipping and cooldown display; the selected skill now drives the combat simulation.
+- Expanded the route graph to 16 nodes with additional branches. This is a broader prototype graph, not a claim of exact original route parity.
+- Set linear texture filtering and centered portrait fitting to reduce stretch/distortion.
+- Added integration coverage for travel state, skill equip/cooldown, route count, ordered inventory and rendered attack/effect node creation.
+
 ## 0.2.0 — Windows x64 local prototype
 
 - Added the native Godot desktop project and Windows x64 export preset.

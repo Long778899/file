@@ -24,6 +24,8 @@ var current_page := "journey"
 var last_attack_serial := 0
 var last_skill_serial := 0
 var skill_cooldown_label: Label
+var travel_progress_bar: ProgressBar
+var travel_status_label: Label
 var active_settings_notice: Label
 var slide_values: Dictionary = {}
 var saved_at_seconds := 0.0
@@ -50,6 +52,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	game.advance_seconds(delta)
+	_update_encounter_motion()
 	if int(game.combat.attack_serial) != last_attack_serial:
 		last_attack_serial = int(game.combat.attack_serial)
 		_spawn_combat_feedback(false)
@@ -176,7 +179,7 @@ func _build_heading() -> Control:
 func _build_stage() -> Control:
 	var panel:=PanelContainer.new(); panel.name="BattlePanel"; panel.custom_minimum_size.y=365; panel.add_theme_stylebox_override("panel",_style("#171613","#625540",0,0,1))
 	var box:=Control.new(); box.custom_minimum_size.y=363; panel.add_child(box)
-	var bg:=TextureRect.new(); bg.name="StageBackground"; bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); bg.expand_mode=TextureRect.EXPAND_IGNORE_SIZE; bg.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED; bg.modulate=Color(0.78,0.78,0.78,1); box.add_child(bg)
+	var bg:=TextureRect.new(); bg.name="StageBackground"; bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); bg.expand_mode=TextureRect.EXPAND_IGNORE_SIZE; bg.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED; bg.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR; bg.modulate=Color(0.78,0.78,0.78,1); box.add_child(bg)
 	var veil:=ColorRect.new(); veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); veil.mouse_filter=Control.MOUSE_FILTER_IGNORE; veil.color=Color(0.03,0.03,0.025,0.28); box.add_child(veil)
 	var top:=HBoxContainer.new(); top.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE); top.offset_left=16; top.offset_right=-16; top.offset_top=11; top.offset_bottom=34; var loc:=_label("WHISPERING GREENWOOD",9,Color("#ded0b7")); loc.name="StageLocation"; top.add_child(loc); top.add_child(_spacer()); top.add_child(_label("●  旅途仍在继续",10,Color("#a9bb91"))); box.add_child(top)
 	var center:=CenterContainer.new(); center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); center.offset_top=28; center.offset_bottom=-22; box.add_child(center)
@@ -185,13 +188,14 @@ func _build_stage() -> Control:
 	duel.add_child(_label("⚔",26,Color("#cba16a"),true))
 	var enemy_col:=_build_stage_character(false); enemy_col.size_flags_horizontal=Control.SIZE_EXPAND_FILL; duel.add_child(enemy_col)
 	var footer:=HBoxContainer.new(); footer.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE); footer.offset_left=16; footer.offset_right=-16; footer.offset_top=-32; footer.offset_bottom=-8; footer.add_child(_label("自动战斗",9,Color("#d4c5a8"))); footer.add_child(_spacer()); var kills:=_label("战绩 0",9,Color("#d4c5a8")); kills.name="KillCount"; footer.add_child(kills); box.add_child(footer)
+	var travel:=VBoxContainer.new(); travel.name="TravelStatus"; travel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE); travel.offset_left=180; travel.offset_right=-180; travel.offset_top=-66; travel.offset_bottom=-38; travel.mouse_filter=Control.MOUSE_FILTER_IGNORE; travel.add_theme_constant_override("separation",2); travel_status_label=_label("正在前往遭遇地点…",9,Color("#d0bd99")); travel_status_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER; travel.add_child(travel_status_label); travel_progress_bar=ProgressBar.new(); travel_progress_bar.show_percentage=false; travel_progress_bar.custom_minimum_size.y=5; travel_progress_bar.add_theme_stylebox_override("background",_style("#3d382e","#3d382e",3)); travel_progress_bar.add_theme_stylebox_override("fill",_style("#b98955","#b98955",3)); travel.add_child(travel_progress_bar); box.add_child(travel)
 	stage_effects=Control.new(); stage_effects.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); stage_effects.mouse_filter=Control.MOUSE_FILTER_IGNORE; box.add_child(stage_effects)
 	flash_layer=ColorRect.new(); flash_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); flash_layer.mouse_filter=Control.MOUSE_FILTER_IGNORE; flash_layer.color=Color(0.72,0.2,0.13,0.0); box.add_child(flash_layer)
 	return panel
 
 func _build_stage_character(hero: bool) -> Control:
 	var col:=VBoxContainer.new(); col.alignment=BoxContainer.ALIGNMENT_CENTER; col.add_theme_constant_override("separation",7)
-	var portrait:=TextureRect.new(); portrait.custom_minimum_size=Vector2(176,176); portrait.size_flags_horizontal=Control.SIZE_SHRINK_CENTER; portrait.expand_mode=TextureRect.EXPAND_IGNORE_SIZE; portrait.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	var portrait:=TextureRect.new(); portrait.custom_minimum_size=Vector2(176,176); portrait.size_flags_horizontal=Control.SIZE_SHRINK_CENTER; portrait.expand_mode=TextureRect.EXPAND_IGNORE_SIZE; portrait.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED; portrait.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
 	if hero:
 		hero_sprite=portrait; portrait.name="HeroBattlePortrait"; portrait.texture=load(ART+String(GameState.CLASS_DATA[game.class_id].portrait))
 	else:
@@ -207,7 +211,7 @@ func _build_stage_character(hero: bool) -> Control:
 
 func _build_battle_controls() -> Control:
 	var p:=PanelContainer.new(); p.add_theme_stylebox_override("panel",_style("#24221e","#4b453b",0,0,1)); var row:=HBoxContainer.new(); row.custom_minimum_size.y=53; row.add_theme_constant_override("separation",12); p.add_child(_pad(row,11,6,11,6))
-	var icon:=_texture("BrokenSword.png",42,42); icon.name="PrimarySkillIcon"; row.add_child(icon)
+	var icon:=_texture("BrokenSword.png",42,42); icon.name="PrimarySkillIcon"; icon.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR; row.add_child(icon)
 	var skill_col:=VBoxContainer.new(); skill_col.size_flags_horizontal=Control.SIZE_EXPAND_FILL; skill_col.add_child(_label("常用技艺",9,Color("#958974"))); var skill_name:=_label("断钢斩",13,Color("#e1d3bc"),true); skill_name.name="PrimarySkillName"; skill_col.add_child(skill_name); row.add_child(skill_col)
 	skill_cooldown_label=_label("蓄势待发",9,Color("#c6a46c")); row.add_child(skill_cooldown_label)
 	row.add_child(_button("回营整备",_on_rest)); var gold:=_label("+0 金",10,Color("#d9b96d")); gold.name="RunGold"; row.add_child(gold)
@@ -228,7 +232,7 @@ func _build_inventory_page() -> Control:
 
 func _build_skills_page() -> Control:
 	var page:=VBoxContainer.new(); page.name="Page_skills"; page.visible=false; page.size_flags_horizontal=Control.SIZE_EXPAND_FILL; page.add_theme_constant_override("separation",9); page.add_child(_page_heading("技能列表与升级","CLASS SKILL TREE · ACTIVE & PASSIVE"));
-	var top:=HBoxContainer.new(); top.add_child(_section_title("可用技能点","LEVEL-UP REWARDS")); top.add_child(_spacer()); var points:=_label("0",14,Color("#e0bf70"),true); points.name="SkillPoints"; top.add_child(points); page.add_child(top)
+	var top:=HBoxContainer.new(); top.add_child(_section_title("可用技能点","LEVEL-UP REWARDS")); top.add_child(_spacer()); var equipped:=_label("当前装备：断钢斩",10,Color("#c2a56e")); equipped.name="EquippedSkill"; top.add_child(equipped); var points:=_label("0",14,Color("#e0bf70"),true); points.name="SkillPoints"; top.add_child(points); page.add_child(top)
 	page.add_child(_label("等级提升后获得技能点。可学习已解锁的新技能，或强化已掌握的招式。",10,Color("#988e7c")))
 	skill_grid=GridContainer.new(); skill_grid.name="SkillGrid"; skill_grid.columns=2; skill_grid.add_theme_constant_override("h_separation",9); skill_grid.add_theme_constant_override("v_separation",9); page.add_child(skill_grid); return page
 
@@ -384,16 +388,17 @@ func _refresh_page()->void:
 func _refresh_inventory()->void:
 	if inventory_grid==null:return
 	for child in inventory_grid.get_children():child.queue_free()
-	for slot:String in game.equipment:
+	for slot:String in game.get_equipment_slots():
 		var item:Dictionary=game.equipment[slot]
 		inventory_grid.add_child(_make_equipment_card(slot,item))
-	for item:Dictionary in game.items:inventory_grid.add_child(_make_item_card(item))
+	for item:Dictionary in game.get_inventory_items_ordered():inventory_grid.add_child(_make_item_card(item))
 
 func _refresh_skills()->void:
 	if skill_grid==null:return
 	for child in skill_grid.get_children():child.queue_free()
 	for skill:Dictionary in game.get_skills():skill_grid.add_child(_make_skill_card(skill))
 	_set_text("SkillPoints",str(game.level_points))
+	_set_text("EquippedSkill", "当前装备：%s" % String(game._active_skill().name))
 
 func _refresh_journey()->void:
 	_refresh_routes(); _refresh_log()
@@ -425,10 +430,19 @@ func _route_kind_name(kind:String)->String:
 
 func _make_skill_card(skill:Dictionary)->Control:
 	var p:=PanelContainer.new(); p.custom_minimum_size=Vector2(340,118); var tint:Color=Color("#938564") if skill.type=="active" else Color("#608396"); p.add_theme_stylebox_override("panel",_style("#24221e",tint,0,0,1))
-	var row:=HBoxContainer.new(); row.add_theme_constant_override("separation",9); p.add_child(_pad(row,8,7,8,7)); row.add_child(_texture(String(skill.icon),58,58)); var col:=VBoxContainer.new(); col.size_flags_horizontal=Control.SIZE_EXPAND_FILL; col.add_child(_label(String(skill.name),13,Color("#e4d4ba"),true)); col.add_child(_label("主动技能" if skill.type=="active" else "被动技能",9,Color("#b89c6a"))); var d:=_label(String(skill.description),9,Color("#968b78")); d.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; col.add_child(d); var rank:=int(skill.rank); var line:=_label("等级 %d · %s" % [rank,"已掌握" if rank>0 else "可学习"] if skill.unlocked else "需要等级 %d" % skill.unlock_level,9,Color("#d0b376")); col.add_child(line); row.add_child(col); var btn:=_button("强化" if rank>0 else "学习",_on_skill_pressed.bind(String(skill.id))); btn.disabled=not skill.unlocked or game.level_points<1 or rank>=10; row.add_child(btn); return p
+	var row:=HBoxContainer.new(); row.add_theme_constant_override("separation",9); p.add_child(_pad(row,8,7,8,7)); row.add_child(_texture(String(skill.icon),58,58)); var col:=VBoxContainer.new(); col.size_flags_horizontal=Control.SIZE_EXPAND_FILL; col.add_child(_label(String(skill.name),13,Color("#e4d4ba"),true)); col.add_child(_label("主动技能" if skill.type=="active" else "被动技能",9,Color("#b89c6a"))); var d:=_label(String(skill.description),9,Color("#968b78")); d.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; col.add_child(d); var rank:=int(skill.rank); var line:=_label("等级 %d · %s" % [rank,"已掌握" if rank>0 else "可学习"] if skill.unlocked else "需要等级 %d" % skill.unlock_level,9,Color("#d0b376")); col.add_child(line); row.add_child(col);	var actions:=VBoxContainer.new()
+	var btn:=_button("强化" if rank>0 else "学习",_on_skill_pressed.bind(String(skill.id))); btn.disabled=not skill.unlocked or game.level_points<1 or rank>=10; actions.add_child(btn)
+	if skill.type=="active":
+		var equip:=_button("已装备" if String(game.combat.get("equipped_skill_id",""))==String(skill.id) else "装备",_on_skill_equip_pressed.bind(String(skill.id))); equip.disabled=not skill.unlocked; actions.add_child(equip)
+	row.add_child(actions); return p
 
 func _on_skill_pressed(id:String)->void:
 	if game.upgrade_skill(id):game.save_local(profile_path);_refresh_all()
+
+func _on_skill_equip_pressed(id:String)->void:
+	if game.equip_skill(id):
+		game.save_local(profile_path)
+		_refresh_all()
 
 func _make_equipment_card(slot:String,item:Dictionary)->Control:
 	var panel:=PanelContainer.new()
@@ -513,18 +527,67 @@ func _spawn_combat_feedback(skill_hit:bool)->void:
 	if hero_sprite==null or enemy_sprite==null:return
 	var home:=hero_sprite.position
 	var tw:=create_tween(); tw.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT); tw.tween_property(hero_sprite,"position:x",home.x+(55.0 if skill_hit else 31.0),0.11); tw.parallel().tween_property(enemy_sprite,"position:x",enemy_sprite.position.x+5.0,0.08); tw.tween_property(hero_sprite,"position:x",home.x,0.14)
+	var enemy_home:=enemy_sprite.position
+	var recoil:=create_tween(); recoil.tween_property(enemy_sprite,"position:x",enemy_home.x+8.0,0.06); recoil.tween_property(enemy_sprite,"position:x",enemy_home.x,0.13)
 	_spawn_sparks(skill_hit)
 	if skill_hit:
-		var skill:=game._active_skill(); var cname:String=String(skill.id)
-		var effect_path:=VFX+"Arcane_Explosion_2_7x7.png"
-		var tint:=Color("#c391ff")
-		if cname.contains("fire") or cname.contains("flame") or cname.contains("earth"):
-			effect_path=VFX+"Fire_Explosion_2_7x7.png"; tint=Color("#ffad54")
-		elif cname.contains("frost") or cname.contains("ice"):
-			effect_path=VFX+"Smoke_DissipateFlipbook.png"; tint=Color("#8edcff")
-		else:
-			effect_path=VFX+"Light_7x7.png"; tint=Color("#cda4ff")
-		_spawn_flipbook(effect_path,7,7,0.75,tint)
+		var skill:=game._active_skill()
+		var effect:Dictionary=_skill_effect_profile(String(skill.id))
+		_spawn_flipbook(VFX+String(effect.atlas),int(effect.columns),int(effect.rows),float(effect.duration),Color(effect.tint),float(effect.size))
+		_spawn_combat_streak(Color(effect.tint),true)
+	else:
+		var basic:Dictionary=_basic_attack_profile(game.class_id)
+		_spawn_flipbook(VFX+String(basic.impact),int(basic.columns),int(basic.rows),float(basic.duration),Color(basic.tint),float(basic.size))
+		_spawn_combat_streak(Color(basic.tint),false)
+
+func _basic_attack_profile(class_id:String)->Dictionary:
+	var profiles:Dictionary={
+		"warrior":{"impact":"Impact_2x2.png","columns":2,"rows":2,"duration":0.24,"tint":"#f0d29a","size":170.0,"lunge":31.0},
+		"mage":{"impact":"Light_7x7.png","columns":7,"rows":7,"duration":0.42,"tint":"#bca2ff","size":185.0,"lunge":24.0},
+		"hunter":{"impact":"Light_Flame_7x7.png","columns":7,"rows":7,"duration":0.42,"tint":"#e7c875","size":165.0,"lunge":20.0},
+		"monk":{"impact":"Nature_Explosion_6x6.png","columns":6,"rows":6,"duration":0.36,"tint":"#b6d59f","size":175.0,"lunge":36.0},
+	}
+	return profiles.get(class_id,profiles.warrior)
+
+func _skill_effect_profile(skill_id:String)->Dictionary:
+	var profiles:Dictionary={
+		"power_strike":{"atlas":"Fire_Explosion_3_6x6.png","columns":6,"rows":6,"duration":0.48,"tint":"#f1d08a","size":210.0},
+		"whirlwind":{"atlas":"Fire_6x6.png","columns":6,"rows":6,"duration":0.52,"tint":"#e7b86d","size":230.0},
+		"shield_bash":{"atlas":"Nature_Explosion_6x6.png","columns":6,"rows":6,"duration":0.42,"tint":"#c0d1b0","size":190.0},
+		"execution":{"atlas":"Impact_2x2.png","columns":2,"rows":2,"duration":0.28,"tint":"#f3c48d","size":205.0},
+		"earthshatter":{"atlas":"Fire_Explosion_2_7x7.png","columns":7,"rows":7,"duration":0.72,"tint":"#e48b5b","size":265.0},
+		"arc_bolt":{"atlas":"Light_7x7.png","columns":7,"rows":7,"duration":0.52,"tint":"#c8a7ff","size":190.0},
+		"frost_nova":{"atlas":"Ice_5x5.png","columns":5,"rows":5,"duration":0.56,"tint":"#8edcff","size":245.0},
+		"arcane_burst":{"atlas":"Arcane_Smoke_2_6x6.png","columns":6,"rows":6,"duration":0.62,"tint":"#bf92ff","size":240.0},
+		"fire_ring":{"atlas":"Fire_Explosion_3_6x6.png","columns":6,"rows":6,"duration":0.58,"tint":"#ff9f50","size":235.0},
+		"starfall":{"atlas":"Fire_Explosion_2_7x7.png","columns":7,"rows":7,"duration":0.75,"tint":"#ffca69","size":270.0},
+		"quick_shot":{"atlas":"Light_Flame_7x7.png","columns":7,"rows":7,"duration":0.38,"tint":"#f0cf7b","size":160.0},
+		"explosive_arrow":{"atlas":"Fire_Explosion_3_6x6.png","columns":6,"rows":6,"duration":0.54,"tint":"#ff9c4d","size":220.0},
+		"frost_trap":{"atlas":"Ice_5x5.png","columns":5,"rows":5,"duration":0.52,"tint":"#8bdcff","size":190.0},
+		"volley":{"atlas":"Fire_6x6.png","columns":6,"rows":6,"duration":0.48,"tint":"#e8bc6d","size":220.0},
+		"phantom_arrow":{"atlas":"Arcane_Smoke_2_6x6.png","columns":6,"rows":6,"duration":0.56,"tint":"#bf9aff","size":210.0},
+		"healing_palm":{"atlas":"Nature_Explosion_6x6.png","columns":6,"rows":6,"duration":0.46,"tint":"#9fe0a3","size":205.0},
+		"thunder_fist":{"atlas":"Light_Flame_7x7.png","columns":7,"rows":7,"duration":0.48,"tint":"#a8dfff","size":205.0},
+		"roundhouse":{"atlas":"Fire_6x6.png","columns":6,"rows":6,"duration":0.5,"tint":"#f1bd70","size":225.0},
+		"skyfall_kick":{"atlas":"Fire_Explosion_2_7x7.png","columns":7,"rows":7,"duration":0.7,"tint":"#eaa873","size":260.0},
+	}
+	return profiles.get(skill_id,{"atlas":"Impact_2x2.png","columns":2,"rows":2,"duration":0.3,"tint":"#f0d29a","size":180.0})
+
+func _spawn_combat_streak(color:Color,skill_hit:bool)->void:
+	if stage_effects==null:return
+	var line:=Line2D.new()
+	line.width=7.0 if skill_hit else 4.0
+	line.default_color=color
+	line.antialiased=true
+	var center:=stage_effects.size*Vector2(0.68,0.5)
+	var start:=center+Vector2(-70.0,-45.0 if skill_hit else -28.0)
+	line.points=PackedVector2Array([start,center+Vector2(-15.0,10.0),center+Vector2(70.0,35.0 if skill_hit else 25.0)])
+	line.modulate.a=0.0
+	stage_effects.add_child(line)
+	var tw:=create_tween()
+	tw.tween_property(line,"modulate:a",0.95,0.04)
+	tw.tween_property(line,"modulate:a",0.0,0.22 if skill_hit else 0.14)
+	tw.tween_callback(line.queue_free)
 
 func _spawn_sparks(skill_hit:bool)->void:
 	if stage_effects==null:return
@@ -532,12 +595,12 @@ func _spawn_sparks(skill_hit:bool)->void:
 	for i in (15 if skill_hit else 8):
 		var p:=ColorRect.new(); p.color=Color("#f2ce78") if skill_hit else Color("#e6ddd0"); p.size=Vector2(randf_range(3,7),randf_range(3,7)); p.position=center+Vector2(randf_range(-12,12),randf_range(-10,10)); p.mouse_filter=Control.MOUSE_FILTER_IGNORE; stage_effects.add_child(p); var angle:=randf()*TAU; var dest:=p.position+Vector2(cos(angle),sin(angle))*randf_range(30,85); var t:=create_tween(); t.set_parallel(true); t.tween_property(p,"position",dest,0.36); t.tween_property(p,"modulate:a",0.0,0.3); t.chain().tween_callback(p.queue_free)
 
-func _spawn_flipbook(path:String,columns:int,rows:int,duration:float,tint:Color)->void:
+func _spawn_flipbook(path:String,columns:int,rows:int,duration:float,tint:Color,size:float=240.0)->void:
 	if not ResourceLoader.exists(path) or stage_effects==null:return
 	var sheet:=load(path) as Texture2D
 	var frame_w:=sheet.get_width()/columns; var frame_h:=sheet.get_height()/rows
 	var atlas:=AtlasTexture.new(); atlas.atlas=sheet; atlas.region=Rect2(0,0,frame_w,frame_h)
-	var sprite:=TextureRect.new(); sprite.texture=atlas; sprite.expand_mode=TextureRect.EXPAND_IGNORE_SIZE; sprite.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT; sprite.custom_minimum_size=Vector2(240,240); sprite.size=Vector2(240,240); sprite.position=stage_effects.size*Vector2(0.68,0.30)-Vector2(120,0); sprite.modulate=tint; sprite.mouse_filter=Control.MOUSE_FILTER_IGNORE; stage_effects.add_child(sprite)
+	var sprite:=TextureRect.new(); sprite.texture=atlas; sprite.expand_mode=TextureRect.EXPAND_IGNORE_SIZE; sprite.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT; sprite.custom_minimum_size=Vector2(size,size); sprite.size=Vector2(size,size); sprite.position=stage_effects.size*Vector2(0.68,0.30)-Vector2(size*0.5,0); sprite.modulate=tint; sprite.mouse_filter=Control.MOUSE_FILTER_IGNORE; stage_effects.add_child(sprite)
 	var frames:=columns*rows; var tween:=create_tween(); tween.tween_method(func(frame:int):atlas.region=Rect2(Vector2((frame%columns)*frame_w,(frame/columns)*frame_h),Vector2(frame_w,frame_h)),0,frames-1,duration).set_trans(Tween.TRANS_LINEAR); tween.tween_callback(sprite.queue_free)
 
 func _roman(value:int)->String:
@@ -649,7 +712,26 @@ func _update_hud_live() -> void:
 	if quest_bar: quest_bar.value = mini(12, int(active.kill_count))
 	if skill_cooldown_label:
 		skill_cooldown_label.text = "蓄势待发" if float(active.skill_cooldown) <= 0.0 else "%.1f 秒" % float(active.skill_cooldown)
+	if travel_progress_bar:
+		travel_progress_bar.value = float(active.get("travel_progress", 1.0)) * 100.0
+		travel_progress_bar.visible = String(active.get("phase", "battle")) == "travel"
+	if travel_status_label:
+		travel_status_label.visible = String(active.get("phase", "battle")) == "travel"
+		travel_status_label.text = "正在前往遭遇地点…  %.0f%%" % (float(active.get("travel_progress", 0.0)) * 100.0)
 	_update_battle_effects()
+
+func _update_encounter_motion() -> void:
+	if hero_sprite == null or enemy_sprite == null: return
+	var phase := String(game.combat.get("phase", "battle"))
+	if phase == "travel":
+		var progress := clampf(float(game.combat.get("travel_progress", 0.0)), 0.0, 1.0)
+		hero_sprite.position.x = lerpf(-92.0, 0.0, progress)
+		enemy_sprite.position.x = 96.0
+		hero_sprite.modulate = Color(1.0, 1.0, 1.0, 0.72 + progress * 0.28)
+		enemy_sprite.modulate = Color(1.0, 1.0, 1.0, 0.25 + progress * 0.75)
+	else:
+		hero_sprite.modulate = Color.WHITE
+		enemy_sprite.modulate = Color.WHITE
 
 func _set_text(node_name: String, value: String) -> void:
 	var node := _find_named(node_name)
@@ -734,6 +816,7 @@ func _texture(file:String,w:float,h:float)->TextureRect:
 	t.custom_minimum_size=Vector2(w,h)
 	t.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 	t.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	t.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
 	var path:=ART+file
 	if ResourceLoader.exists(path): t.texture=load(path)
 	return t

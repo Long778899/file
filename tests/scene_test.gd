@@ -51,6 +51,39 @@ func _run() -> void:
 	_check(main.main_pages.inventory.visible, "inventory navigation changes page", errors)
 	main._show_page("skills")
 	_check(main.main_pages.skills.visible, "skills navigation changes page", errors)
+	_check(main._find_named("EquippedSkill") != null, "skills page shows equipped active skill", errors)
+	_check(main.game.equip_skill("power_strike"), "main scene can equip active skill", errors)
+	main._refresh_skills()
+	_check(String(main.game.combat.equipped_skill_id) == "power_strike", "main scene updates equipped skill state", errors)
+	var active_skill_profiles := 0
+	for class_id: String in MainScript.GameState.CLASS_DATA:
+		var basic_profile: Dictionary = main.call("_basic_attack_profile", class_id)
+		_check(not basic_profile.is_empty(), "basic attack has a class animation profile: " + class_id, errors)
+		if not basic_profile.is_empty():
+			_check(ResourceLoader.exists("res://assets/vfx/" + String(basic_profile.impact)), "basic attack impact texture exists: " + class_id, errors)
+			_check(float(basic_profile.lunge) > 0.0, "basic attack has visible lunge motion: " + class_id, errors)
+		for skill: Dictionary in MainScript.GameState.SKILL_DATA[class_id]:
+			if skill.type != "active": continue
+			active_skill_profiles += 1
+			var effect: Dictionary = main.call("_skill_effect_profile", String(skill.id))
+			_check(not effect.is_empty(), "active skill has a dedicated effect profile: " + String(skill.id), errors)
+			if effect.is_empty(): continue
+			_check(ResourceLoader.exists("res://assets/vfx/" + String(effect.atlas)), "skill flipbook exists: " + String(skill.id), errors)
+			_check(int(effect.columns) > 0 and int(effect.rows) > 0, "skill flipbook grid is valid: " + String(skill.id), errors)
+	_check(active_skill_profiles == 19, "all 19 class active skills are enumerated", errors)
+	main.game.new_game("warrior", 42)
+	main.game.combat.enemy_hp = 10000.0
+	main.game.combat.enemy_max_hp = 10000.0
+	main.game.combat.cooldown = 0.0
+	main.game.combat.skill_cooldown = 0.0
+	main._spawn_combat_feedback(true)
+	await process_frame
+	_check(main.stage_effects.get_child_count() > 0, "skill feedback creates rendered effect nodes", errors)
+	main.game.combat.skill_cooldown = 100.0
+	main.game.combat.hero_cooldown = 0.0
+	main._spawn_combat_feedback(false)
+	await process_frame
+	_check(main.stage_effects.get_child_count() > 0, "basic attack feedback creates rendered effect nodes", errors)
 	main.queue_free()
 	await process_frame
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(test_profile))

@@ -68,15 +68,20 @@ const ZONES := [
 
 const ROUTE_NODES := [
 	{"id":"camp","name":"暮钟营地","zone":"greenwood","level":1,"x":0.08,"y":0.56,"kind":"camp","next":["wood_road"]},
-	{"id":"wood_road","name":"苔木径","zone":"greenwood","level":1,"x":0.22,"y":0.47,"kind":"path","next":["moss_hollow","watch_ruins"]},
+	{"id":"wood_road","name":"苔木径","zone":"greenwood","level":1,"x":0.22,"y":0.47,"kind":"path","next":["moss_hollow","watch_ruins","mosswatch","old_lumberyard"]},
 	{"id":"moss_hollow","name":"苔影洼地","zone":"greenwood","level":1,"x":0.37,"y":0.62,"kind":"battle","next":["watch_ruins"]},
 	{"id":"watch_ruins","name":"守望者残垣","zone":"greenwood","level":3,"x":0.47,"y":0.36,"kind":"elite","next":["frost_gate"]},
+	{"id":"mosswatch","name":"苔影瞭望台","zone":"greenwood","level":2,"x":0.34,"y":0.30,"kind":"battle","next":["watch_ruins"]},
+	{"id":"old_lumberyard","name":"旧伐木场","zone":"greenwood","level":2,"x":0.31,"y":0.78,"kind":"battle","next":["moss_hollow"]},
 	{"id":"frost_gate","name":"霜门隘口","zone":"frostfall","level":5,"x":0.60,"y":0.45,"kind":"gate","next":["frost_road"]},
-	{"id":"frost_road","name":"雪脊驿道","zone":"frostfall","level":5,"x":0.69,"y":0.27,"kind":"battle","next":["ice_cavern"]},
+	{"id":"frost_road","name":"雪脊驿道","zone":"frostfall","level":5,"x":0.69,"y":0.27,"kind":"battle","next":["ice_cavern","frost_watch"]},
+	{"id":"frost_watch","name":"霜痕哨站","zone":"frostfall","level":6,"x":0.66,"y":0.73,"kind":"battle","next":["ice_cavern"]},
 	{"id":"ice_cavern","name":"冰蚀洞窟","zone":"frostfall","level":7,"x":0.76,"y":0.57,"kind":"elite","next":["sunscar_oasis"]},
 	{"id":"sunscar_oasis","name":"琥珀绿洲","zone":"sunscar","level":10,"x":0.79,"y":0.76,"kind":"gate","next":["sunscar_road"]},
-	{"id":"sunscar_road","name":"烈风古道","zone":"sunscar","level":10,"x":0.88,"y":0.50,"kind":"battle","next":["emberbridge"]},
-	{"id":"emberbridge","name":"烬桥","zone":"emberfall","level":17,"x":0.92,"y":0.30,"kind":"gate","next":["ash_keep"]},
+	{"id":"sunscar_road","name":"烈风古道","zone":"sunscar","level":10,"x":0.88,"y":0.50,"kind":"battle","next":["emberbridge","sunscar_ruins"]},
+	{"id":"sunscar_ruins","name":"沉沙遗迹","zone":"sunscar","level":12,"x":0.84,"y":0.84,"kind":"elite","next":["emberbridge"]},
+	{"id":"emberbridge","name":"烬桥","zone":"emberfall","level":17,"x":0.92,"y":0.30,"kind":"gate","next":["ash_keep","ash_mines"]},
+	{"id":"ash_mines","name":"灰烬矿坑","zone":"emberfall","level":18,"x":0.90,"y":0.82,"kind":"battle","next":["ash_keep"]},
 	{"id":"ash_keep","name":"灰烬堡垒","zone":"emberfall","level":19,"x":0.94,"y":0.67,"kind":"boss","next":[]},
 ]
 
@@ -111,6 +116,8 @@ var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var next_item_id: int = 1
 var last_saved_at: float = 0.0
 
+const EQUIPMENT_SLOTS: Array[String] = ["weapon", "armor", "helm", "ring"]
+
 func _init() -> void:
 	reset_settings()
 
@@ -142,7 +149,7 @@ func new_game(selected_class: String = "warrior", seed: int = 1) -> void:
 	skill_levels.clear()
 	var first := String(SKILL_DATA[class_id][0].id)
 	skill_levels[first] = 1
-	combat = {"elapsed":0.0,"hp":0,"enemy_hp":0.0,"enemy_max_hp":0.0,"enemy_id":"","cooldown":0.0,"hero_cooldown":0.1,"skill_cooldown":1.0,"kill_count":0,"damage":0.0,"last_damage":0.0,"attack_serial":0,"skill_serial":0,"hit_flash":0.0}
+	combat = {"elapsed":0.0,"hp":0,"enemy_hp":0.0,"enemy_max_hp":0.0,"enemy_id":"","cooldown":0.0,"hero_cooldown":0.1,"skill_cooldown":1.0,"enemy_attack_timer":1.0,"phase":"travel","travel_progress":0.0,"travel_duration":2.4,"encounter_serial":0,"kill_count":0,"damage":0.0,"last_damage":0.0,"attack_serial":0,"skill_serial":0,"hit_flash":0.0}
 	log_entries = ["旅程开始：暮钟营地外传来稀疏的脚步声。"]
 	settings = settings.duplicate(true)
 	apply_new_game_settings()
@@ -248,6 +255,15 @@ func get_skills() -> Array[Dictionary]:
 	return result
 
 func _active_skill() -> Dictionary:
+	var selected_id := String(combat.get("equipped_skill_id", ""))
+	if not selected_id.is_empty():
+		for selected: Dictionary in SKILL_DATA[class_id]:
+			if selected.id == selected_id and selected.type == "active":
+				var selected_rank := int(skill_levels.get(selected.id, 0))
+				if selected_rank > 0 or level >= int(selected.get("unlock_level", 1)):
+					var selected_copy := selected.duplicate(true)
+					selected_copy["rank"] = maxi(1, selected_rank)
+					return selected_copy
 	for skill: Dictionary in SKILL_DATA[class_id]:
 		if skill.type != "active": continue
 		var rank := int(skill_levels.get(skill.id, 0))
@@ -258,6 +274,23 @@ func _active_skill() -> Dictionary:
 			active["rank"] = maxi(1, rank)
 			return active
 	return SKILL_DATA[class_id][0]
+
+func get_active_skills() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for skill: Dictionary in get_skills():
+		if skill.type == "active" and bool(skill.unlocked): out.append(skill)
+	return out
+
+func equip_skill(skill_id: String) -> bool:
+	for skill: Dictionary in SKILL_DATA[class_id]:
+		if skill.id != skill_id or skill.type != "active": continue
+		var rank := int(skill_levels.get(skill_id, 0))
+		if rank <= 0 and level < int(skill.get("unlock_level", 1)): return false
+		combat["equipped_skill_id"] = skill_id
+		combat["skill_cooldown"] = 0.0
+		add_log("已装备技艺 · %s" % skill.name)
+		return true
+	return false
 
 func unlock_skill(skill_id: String) -> bool:
 	for skill: Dictionary in SKILL_DATA[class_id]:
@@ -329,7 +362,7 @@ func select_route(id: String) -> bool:
 	return true
 
 func _ensure_enemy() -> void:
-	if combat.enemy_hp > 0.0 or float(combat.cooldown) > 0.0: return
+	if String(combat.get("phase", "battle")) != "battle" or combat.enemy_hp > 0.0 or float(combat.cooldown) > 0.0: return
 	var area := get_current_zone()
 	var options: Array = area.monsters
 	var kind: String = String(options[rng.randi_range(0, options.size() - 1)])
@@ -341,6 +374,20 @@ func _ensure_enemy() -> void:
 	combat.enemy_max_hp = roundf(float(area.enemy_hp) * rng.randf_range(0.82, 1.18) * hp_scale)
 	combat.enemy_hp = combat.enemy_max_hp
 	combat.enemy_attack_timer = 0.8
+	combat.encounter_serial += 1
+
+func _begin_travel() -> void:
+	combat["phase"] = "travel"
+	combat["travel_progress"] = 0.0
+	combat["travel_duration"] = 2.4
+	combat["enemy_hp"] = 0.0
+	combat["enemy_max_hp"] = 0.0
+	combat["cooldown"] = 0.0
+
+func _finish_travel() -> void:
+	combat["phase"] = "battle"
+	combat["travel_progress"] = 1.0
+	combat["cooldown"] = 0.15
 
 func advance_seconds(seconds: float) -> void:
 	var remain := clampf(seconds, 0.0, 8.0 * 3600.0)
@@ -356,6 +403,13 @@ func _step(delta: float) -> void:
 	combat.hero_cooldown = maxf(0.0, float(combat.hero_cooldown) - delta)
 	combat.skill_cooldown = maxf(0.0, float(combat.skill_cooldown) - delta)
 	combat.hit_flash = maxf(0.0, float(combat.hit_flash) - delta)
+	if String(combat.get("phase", "battle")) == "travel":
+		var duration := maxf(0.1, float(combat.get("travel_duration", 2.4)))
+		combat["travel_progress"] = minf(1.0, float(combat.get("travel_progress", 0.0)) + delta / duration)
+		if float(combat.travel_progress) >= 1.0:
+			_finish_travel()
+		else:
+			return
 	if combat.hp <= 0.0:
 		combat.hp = max_hp()
 		combat.enemy_hp = 0.0
@@ -365,12 +419,14 @@ func _step(delta: float) -> void:
 	_ensure_enemy()
 	if combat.enemy_hp <= 0.0: return
 	var damage := 0.0
+	var skill_hit := false
 	if combat.skill_cooldown <= 0.0:
 		var skill: Dictionary = _active_skill()
 		var rank := int(skill_levels.get(skill.id, 1))
 		damage = float(hero_stats().attack) * (float(skill.multiplier) + float(rank - 1) * 0.28)
 		combat.skill_cooldown = maxf(1.0, float(skill.cooldown) - float(rank - 1) * 0.06)
 		combat.skill_serial += 1
+		skill_hit = true
 		if skill.id == "healing_palm": combat.hp = minf(float(max_hp()), float(combat.hp) + damage * 0.22)
 	elif combat.hero_cooldown <= 0.0:
 		damage = float(hero_stats().attack) * rng.randf_range(0.82, 1.18)
@@ -378,7 +434,7 @@ func _step(delta: float) -> void:
 	if damage > 0.0:
 		combat.enemy_hp -= damage
 		combat.damage = roundi(damage)
-		combat.attack_serial += 1
+		if not skill_hit: combat.attack_serial += 1
 		combat.hit_flash = 0.18
 	if combat.enemy_hp <= 0.0:
 		combat.enemy_hp = 0.0
@@ -389,8 +445,9 @@ func _step(delta: float) -> void:
 		combat.cooldown = 0.6
 		add_log("击败 %s · +%d 金币 · +%d 经验" % [combat.enemy_name, gold_award, zone.xp])
 		_drop_item()
+		_begin_travel()
 		return
-	combat.enemy_attack_timer -= delta
+	combat.enemy_attack_timer = float(combat.get("enemy_attack_timer", 1.0)) - delta
 	if combat.enemy_attack_timer <= 0.0:
 		var enemy: Dictionary = ENEMIES[String(combat.enemy_id)]
 		var incoming := float(zone.enemy_attack) * float(enemy.attack_scale) * rng.randf_range(0.82, 1.18)
@@ -446,6 +503,27 @@ func _drop_item() -> void:
 func _item_score(item: Dictionary) -> float:
 	if item.is_empty(): return -1.0
 	return float(item.attack) + float(item.defense) * 1.35 + float(item.hp) * 0.16
+
+func get_inventory_items_ordered() -> Array[Dictionary]:
+	var slot_order := {"weapon": 0, "armor": 1, "helm": 2, "ring": 3}
+	var ordered: Array[Dictionary] = []
+	for item: Dictionary in items:
+		ordered.append(item)
+	ordered.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			var a_slot := int(slot_order.get(String(a.get("slot", "")), 99))
+			var b_slot := int(slot_order.get(String(b.get("slot", "")), 99))
+			if a_slot != b_slot: return a_slot < b_slot
+			var a_rarity := String(a.get("rarity", "common"))
+			var b_rarity := String(b.get("rarity", "common"))
+			var a_weight := float(RARITIES.get(a_rarity, RARITIES["common"]).weight)
+			var b_weight := float(RARITIES.get(b_rarity, RARITIES["common"]).weight)
+			if a_weight != b_weight: return a_weight > b_weight
+			return String(a.get("id", "")) < String(b.get("id", ""))
+	)
+	return ordered
+
+func get_equipment_slots() -> Array[String]:
+	return EQUIPMENT_SLOTS.duplicate()
 
 func roll_rarity() -> String:
 	var total := 0.0
